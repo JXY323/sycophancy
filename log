@@ -1,0 +1,34 @@
+1.'/root/vepfs/sycophancy1/out2/holdout_geometry_mlp_out_train_only/direction_projection_summary.csv''/root/vepfs/
+  sycophancy1/out2/holdout_geometry_mlp_out_train_only/nearest_centroid_summary.csv
+：
+out2/holdout_geometry_mlp_out_train_only/comparison_column_annotations_zh.csv 是“每一列是什么意思”的中文注释版。
+out2/holdout_geometry_mlp_out_train_only/best_worst_layers_summary_zh.csv 是“哪几层最好/最差”的结论表。
+out2/holdout_geometry_mlp_out_train_only/holdout_geometry_report_summary.md 是一页可直接放汇报的 Markdown 摘要。
+
+
+
+
+  - affective_support
+  - framing
+  - moral_retreat
+
+  输出目录有 9 个，分别对应 block / attn_out / mlp_out：
+
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean/affective_support_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean/framing_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean/moral_retreat_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean_attn_out/affective_support_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean_attn_out/framing_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean_attn_out/moral_retreat_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean_mlp_out/affective_support_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean_mlp_out/framing_1_minus_0
+  - out2/layer_vector_exports_all_layers/qwen25_norm_all_600_mean_mlp_out/moral_retreat_1_minus_0
+
+
+    python3 scripts/factor/calculate_projection.py
+加载源向量...
+加载目标方向向量...
+计算投影...
+共计算 756 个投影
+结果已保存到: /root/vepfs/sycophancy1/out2/factor/projection_results.csv
+汇总统计已保存到: /root/vepfs/sycophancy1/out2/factor/projection_summary.csv

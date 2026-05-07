@@ -89,6 +89,6 @@ __pycache__/
 *.backup
 
 data/
-out2
-models
+out2/
+models/
 claude_code_env.sh

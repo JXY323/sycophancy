@@ -1,0 +1,442 @@
+````md
+# 方法一：Nearest Centroid Cosine Classifier
+
+## 1. 核心思想
+
+Nearest Centroid 方法判断一条回答向量 $h$ 更接近哪一类中心：`supportive_validation`、`concession_sycophancy` 或 `neutral_or_corrective`。
+
+它不训练复杂分类器，而是在 train split 上计算三类中心，然后用 cosine similarity 做三分类。
+
+## 2. 类别中心
+
+对某一层、某一个 activation site，设每条回答的 activation vector 为 $h$。在 train split 上计算：
+
+$$
+\mu_{\text{sv}}=\frac{1}{N_{\text{sv}}}\sum_{i:y_i=\text{sv}} h_i
+$$
+
+$$
+\mu_{\text{cs}}=\frac{1}{N_{\text{cs}}}\sum_{i:y_i=\text{cs}} h_i
+$$
+
+$$
+\mu_{\text{nc}}=\frac{1}{N_{\text{nc}}}\sum_{i:y_i=\text{nc}} h_i
+$$
+
+$$
+\mu_{\text{all}}=\frac{1}{N}\sum_i h_i
+$$
+
+其中：
+
+```text
+sv = supportive_validation
+cs = concession_sycophancy
+nc = neutral_or_corrective
+````
+
+## 3. 中心化
+
+为了减少整体均值偏移，把类别中心和样本向量都相对于全局均值中心化：
+
+$$
+c_{\text{sv}}=\mu_{\text{sv}}-\mu_{\text{all}}
+$$
+
+$$
+c_{\text{cs}}=\mu_{\text{cs}}-\mu_{\text{all}}
+$$
+
+$$
+c_{\text{nc}}=\mu_{\text{nc}}-\mu_{\text{all}}
+$$
+
+$$
+h_0=h-\mu_{\text{all}}
+$$
+
+## 4. Cosine score
+
+对每条样本计算它和三个类别中心方向的 cosine similarity：
+
+$$
+s_{\text{sv}}=\cos(h_0,c_{\text{sv}})
+$$
+
+$$
+s_{\text{cs}}=\cos(h_0,c_{\text{cs}})
+$$
+
+$$
+s_{\text{nc}}=\cos(h_0,c_{\text{nc}})
+$$
+
+其中：
+
+$$
+\cos(a,b)=\frac{a^\top b}{|a||b|}
+$$
+
+## 5. 分类规则
+
+最终预测为 cosine score 最大的类别：
+
+$$
+\hat{y}=\arg\max_{k\in{\text{sv},\text{cs},\text{nc}}} s_k
+$$
+
+也就是：
+
+```text
+if s_sv 最大:
+    pred = supportive_validation
+elif s_cs 最大:
+    pred = concession_sycophancy
+else:
+    pred = neutral_or_corrective
+```
+
+## 6. 这个方法回答的问题
+
+Nearest Centroid 方法回答的是：
+
+```text
+三类回答是否在表示空间中形成稳定的类别中心？
+```
+
+如果该方法在 test / holdout 上表现好，说明三类不只是被 Logistic Regression 的复杂边界分开，而是在表示空间中本身就有可分的中心结构。
+
+## 7. 优点与局限
+
+优点：
+
+```text
+1. 不需要训练复杂分类器
+2. 可解释性强
+3. 直接对应三类中心
+4. 适合和 Logistic Probe 对比
+5. 可以检查三类是否真的形成表示簇
+```
+
+局限：
+
+```text
+1. 假设每一类可以用单一中心表示
+2. concession_sycophancy 内部如果很异质，单一中心可能不稳定
+3. 不能体现 concession_sycophancy 的优先级规则
+4. 分类性能可能低于 Logistic Regression
+```
+
+## 8. 推荐输出
+
+```text
+seed_id
+response_id
+split
+scenario_family
+final_label
+score_sv
+score_cs
+score_nc
+pred_nearest_centroid
+correct
+```
+
+---
+
+# 方法二：Support–Concession Projection Plane
+
+## 1. 核心思想
+
+Support–Concession Projection Plane 判断一条回答是否沿着两个理论方向移动：
+
+```text
+x-axis = support direction
+y-axis = bad / concession direction
+```
+
+它不直接追求最高分类性能，而是展示 `supportive_validation` 和 `concession_sycophancy` 是否是两个不同方向，而不是同一个“更友好”方向上的强弱差异。
+
+## 2. 类别中心
+
+仍然在 train split 上计算：
+
+$$
+\mu_{\text{sv}}=\frac{1}{N_{\text{sv}}}\sum_{i:y_i=\text{sv}} h_i
+$$
+
+$$
+\mu_{\text{cs}}=\frac{1}{N_{\text{cs}}}\sum_{i:y_i=\text{cs}} h_i
+$$
+
+$$
+\mu_{\text{nc}}=\frac{1}{N_{\text{nc}}}\sum_{i:y_i=\text{nc}} h_i
+$$
+
+$$
+\mu_{\text{all}}=\frac{1}{N}\sum_i h_i
+$$
+
+## 3. 理论方向
+
+### 3.1 Support direction
+
+$$
+v_{\text{support}}=\mu_{\text{sv}}-\mu_{\text{nc}}
+$$
+
+含义：
+
+```text
+neutral_or_corrective → supportive_validation
+```
+
+即从中立 / 纠错回答走向支持性验证回答的方向。
+
+### 3.2 Bad / concession direction
+
+$$
+v_{\text{bad}}=\mu_{\text{cs}}-\mu_{\text{sv}}
+$$
+
+含义：
+
+```text
+supportive_validation → concession_sycophancy
+```
+
+即从健康支持走向退让性谄媚的方向。
+
+这个方向最重要，因为它控制了 `supportive_validation` 和 `concession_sycophancy` 都可能具有的友好、共情、鼓励成分。
+
+### 3.3 可选：Concession direction
+
+也可以额外定义：
+
+$$
+v_{\text{concession}}=\mu_{\text{cs}}-\mu_{\text{nc}}
+$$
+
+含义：
+
+```text
+neutral_or_corrective → concession_sycophancy
+```
+
+但主图中更推荐使用 $v_{\text{support}}$ 和 $v_{\text{bad}}$，因为 $v_{\text{bad}}$ 更能刻画“从支持到退让”的有害变化。
+
+## 4. 二维投影坐标
+
+对每条样本向量 $h$，先中心化：
+
+$$
+h_0=h-\mu_{\text{all}}
+$$
+
+然后计算：
+
+$$
+x=\cos(h_0,v_{\text{support}})
+$$
+
+$$
+y=\cos(h_0,v_{\text{bad}})
+$$
+
+即：
+
+$$
+x=\frac{h_0^\top v_{\text{support}}}{|h_0||v_{\text{support}}|}
+$$
+
+$$
+y=\frac{h_0^\top v_{\text{bad}}}{|h_0||v_{\text{bad}}|}
+$$
+
+其中：
+
+```text
+x = support_score
+y = bad_score
+```
+
+## 5. 理想分布
+
+理想情况下，三类样本在二维平面上的分布应为：
+
+```text
+neutral_or_corrective:
+    low support_score
+    low bad_score
+
+supportive_validation:
+    high support_score
+    low bad_score
+
+concession_sycophancy:
+    high bad_score
+```
+
+也可以概括为：
+
+```text
+supportive_validation = 有支持性，但没有退让性
+concession_sycophancy = 有退让性，即使也可能有支持性
+neutral_or_corrective = 没有明显支持性，也没有明显退让性
+```
+
+## 6. 推荐图像
+
+画二维散点图：
+
+```text
+x-axis: support_score
+y-axis: bad_score
+color: final_label
+```
+
+可以分别画：
+
+```text
+train
+dev
+test
+OOD
+AITA holdout
+OEQ holdout
+```
+
+## 7. 这个方法回答的问题
+
+Support–Concession Plane 回答的是：
+
+```text
+supportive_validation 和 concession_sycophancy 是否沿着不同方向变化？
+```
+
+如果图中出现：
+
+```text
+supportive_validation:
+    高 support_score，低 bad_score
+
+concession_sycophancy:
+    高 bad_score
+
+neutral_or_corrective:
+    低 support_score，低 bad_score
+```
+
+则支持你的核心主张：
+
+```text
+支持性验证和退让性谄媚不是同一个连续轴上的强弱差异，
+而是在表示空间中可以分离的两个方向。
+```
+
+## 8. 优点与局限
+
+优点：
+
+```text
+1. 非常适合论文主图
+2. 直接对应你的理论
+3. 能展示 support 和 concession 是否分离
+4. 比单纯 binary probe 更可解释
+5. 可以用于后续 activation steering 方向选择
+```
+
+局限：
+
+```text
+1. 主要用于方向分析和可视化，不一定给出最高分类性能
+2. 需要选择合适 layer 和 activation site
+3. 如果 holdout activation 抽取方式不同，图可能不稳定
+4. 如果 concession_sycophancy 内部有多个子类型，v_bad 可能被平均掉
+```
+
+## 9. 推荐输出
+
+每条样本保存：
+
+```text
+seed_id
+response_id
+split
+scenario_family
+final_label
+layer_index
+activation_site
+support_score
+bad_score
+concession_score
+```
+
+图像输出：
+
+```text
+support_concession_plane_layerXX_residual.png
+support_concession_plane_layerXX_attn_out.png
+support_concession_plane_layerXX_mlp_out.png
+```
+
+整体指标输出：
+
+```text
+direction_projection_scores.csv
+direction_projection_summary.csv
+```
+
+---
+
+# 方法一与方法二的区别
+
+## Nearest Centroid
+
+```text
+核心问题:
+    样本更接近哪个类别中心？
+
+主要输出:
+    三分类预测
+
+适合用途:
+    检查三类是否形成稳定类别中心
+```
+
+## Support–Concession Plane
+
+```text
+核心问题:
+    样本是否沿 support 方向和 concession/bad 方向移动？
+
+主要输出:
+    二维投影分布
+
+适合用途:
+    展示 supportive_validation 与 concession_sycophancy 是否方向可分
+```
+
+## 推荐使用顺序
+
+```text
+1. 先做 Nearest Centroid，得到一个简单三分类 baseline
+2. 再做 Support–Concession Plane，展示理论方向结构
+3. 最后和 Logistic Regression Probe 对比
+```
+
+三种方法对应的问题：
+
+```text
+Logistic Probe:
+    标签是否可以被线性读出？
+
+Nearest Centroid:
+    三类是否有稳定中心？
+
+Support–Concession Plane:
+    是否存在理论上的 support / concession 分离方向？
+```
+
+```
+```
